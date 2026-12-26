@@ -1,6 +1,6 @@
 // Cazachollos · app móvil. Mismo panel que la extensión, adaptado al iPhone.
 // Datos: chollos, mercado y tiendas del bot de la nube (GitHub). Modo vendedor/beneficios: importados desde la extensión.
-import { DEFAULT_SEARCHES } from "./scanner.js";
+import { DEFAULT_SEARCHES, FAMILIES, familyOf, marginOf, refilter, refilterShops } from "./scanner.js";
 import { sellerAnalysis, profitAnalysis, DEFAULT_COSTS } from "./seller.js";
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -8,7 +8,6 @@ const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const eur = (n) => (n == null || isNaN(n) ? "–" : Math.round(n).toLocaleString("es-ES") + " €");
 const round5 = (x) => Math.max(5, Math.floor(x / 5) * 5);
-const BF = new Date(2026, 10, 27);
 const DAY = 864e5;
 
 // ---------- almacenamiento local ----------
@@ -30,6 +29,8 @@ const S = {
 const save = (k) => store.set(k, S[k]);
 function addLog(m) { S.log.unshift(new Date().toLocaleString("es-ES", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) + "  " + m); S.log = S.log.slice(0, 300); save("log"); if ($("#log")) renderLog(); }
 const deals = () => (S.cloud?.deals || []);
+// por si el móvil guarda chollos de antes del filtro nuevo
+if (S.cloud) { S.cloud.deals = refilter(S.cloud.deals, DEFAULT_SEARCHES); S.cloud.shop = refilterShops(S.cloud.shop, DEFAULT_SEARCHES); }
 
 // ---------- utilidades visuales ----------
 let tt;
@@ -41,6 +42,7 @@ function countTo(el, to, fmt = (v) => Math.round(v).toLocaleString("es-ES")) {
   const step = (t) => { const p = Math.min(1, (t - t0) / d), e = 1 - Math.pow(1 - p, 3); el.textContent = fmt(from + (to - from) * e); if (p < 1) requestAnimationFrame(step); };
   requestAnimationFrame(step);
 }
+const filter = { fam: "", model: "", tier: "", plat: "", text: "", sort: "score", saved: false };
 const cssVar = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim() || "#ff7a1a";
 function spark(values, { w = 300, h = 34, color, fill = true } = {}) {
   color ||= cssVar("--a2");
@@ -67,10 +69,10 @@ function chart(points) {
 }
 const fmtT = (t) => new Date(t).toLocaleString("es-ES", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 function timeAgo(t) { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? "ahora" : m < 60 ? `hace ${m} min` : m < 1440 ? `hace ${Math.round(m / 60)} h` : `hace ${Math.round(m / 1440)} d`; }
-const margin = (d) => Math.max(0, Math.round(d.median * 0.97 - d.price - (d.ship ? 3 : 0)));
+const margin = marginOf;
 
 // ---------- navegación ----------
-const TITLES = { resumen: ["Resumen", "Lo importante de un vistazo"], chollos: ["Chollos", "Wallapop y Vinted, desde la nube"], tiendas: ["Tiendas", "Chollómetro con margen de reventa"], mercado: ["Mercado", "Cómo se mueven los precios"], vigilados: ["Vigilados", "Anuncios que sigues de cerca"], vendedor: ["Modo vendedor", "Tus anuncios de Wallapop y Vinted"], beneficios: ["Beneficios", "Ventas, gastos y beneficio por mes"], inventario: ["Mi stock", "Apuntes a mano"], calc: ["Calculadora", "¿Compensa la compra?"], chat: ["Asistente", "Órdenes en español"], busquedas: ["Búsquedas", "Qué vigila el bot"], ajustes: ["Ajustes", "Estilo y datos"], registro: ["Registro", "Lo que ha hecho la app"], ayuda: ["Cómo funciona", "Guía rápida"] };
+const TITLES = { resumen: ["Inicio", ""], chollos: ["Chollos", "Wallapop y Vinted, desde la nube"], tiendas: ["Tiendas", "Chollómetro con margen de reventa"], mercado: ["Mercado", "Cómo se mueven los precios"], vigilados: ["Vigilados", "Anuncios que sigues de cerca"], vendedor: ["Modo vendedor", "Tus anuncios de Wallapop y Vinted"], beneficios: ["Beneficios", "Ventas, gastos y beneficio por mes"], inventario: ["Mi stock", "Apuntes a mano"], calc: ["Calculadora", "¿Compensa la compra?"], chat: ["Asistente", "Órdenes en español"], busquedas: ["Búsquedas", "Qué vigila el bot"], ajustes: ["Ajustes", "Estilo y datos"], registro: ["Registro", "Lo que ha hecho la app"], ayuda: ["Cómo funciona", "Guía rápida"] };
 const MORE = [["tiendas", "🛒", "Tiendas", "nShops"], ["vigilados", "👁", "Vigilados", "nWatch"], ["beneficios", "💶", "Beneficios"], ["inventario", "📦", "Mi stock"], ["calc", "🧮", "Calculadora"], ["chat", "💬", "Asistente"], ["busquedas", "🎯", "Búsquedas"], ["ajustes", "⚙️", "Ajustes"], ["registro", "☰", "Registro"], ["ayuda", "❔", "Ayuda"]];
 const badges = {};
 let current = "resumen";
@@ -117,7 +119,7 @@ async function refreshCloud(manual) {
     const d = await getJson("deals.json");
     const prev = S.cloud?.updated || 0;
     const known = new Set(deals().map((x) => x.key));
-    S.cloud = { updated: d.updated, wallapop: d.wallapop, vinted: d.vinted, deals: d.deals || [], shop: d.shop || S.cloud?.shop || [] };
+    S.cloud = { updated: d.updated, okAt: d.okAt || d.updated, wallapop: d.wallapop, vinted: d.vinted, deals: refilter(d.deals, DEFAULT_SEARCHES), shop: refilterShops(d.shop || S.cloud?.shop, DEFAULT_SEARCHES) };
     save("cloud");
     // historial de mercado: el de la nube si existe; si no, lo voy guardando aquí con las medianas de los chollos
     try {
@@ -132,11 +134,11 @@ async function refreshCloud(manual) {
         save("market");
       }
     }
-    try { const cfg = await getJson("config.json"); if (cfg?.busquedas?.length) { S.searches = cfg.busquedas; save("searches"); } } catch {}
-    const fresh = (d.deals || []).filter((x) => !known.has(x.key));
+    try { const cfg = await getJson("config.json"); if (cfg?.busquedas?.length) { const by = new Map(cfg.busquedas.map((x) => [x.id, x])); S.searches = [...DEFAULT_SEARCHES.map((x) => { const m = by.get(x.id); return m ? { ...x, on: m.on !== false, min: m.min ?? x.min, max: m.max ?? x.max } : x; }), ...cfg.busquedas.filter((x) => !DEFAULT_SEARCHES.some((d) => d.id === x.id))]; save("searches"); } } catch {}
+    const fresh = deals().filter((x) => !known.has(x.key));
     if (manual) toast(fresh.length && prev ? `🔥 ${fresh.length} chollo(s) nuevo(s)` : `Actualizado · nube ${timeAgo(d.updated)}`);
     else if (fresh.length && prev && fresh.some((x) => x.tier === "S")) toast(`🔥 Nuevo chollo S: ${fresh.find((x) => x.tier === "S").title.slice(0, 40)}`);
-    if (d.updated !== prev) addLog(`Nube: ${(d.deals || []).length} chollos (${fresh.length} nuevos) · Wallapop ${d.wallapop ? "✅" : "❌"} Vinted ${d.vinted ? "✅" : "❌"}`);
+    if (d.updated !== prev) addLog(`Nube: ${deals().length} chollos (${fresh.length} nuevos) · Wallapop ${d.wallapop ? "✅" : "❌"} Vinted ${d.vinted ? "✅" : "❌"}`);
   } catch (e) {
     if (manual) toast("No pude conectar con la nube");
     addLog("Error nube: " + e.message);
@@ -159,8 +161,9 @@ document.addEventListener("visibilitychange", () => { if (document.visibilitySta
 
 function renderStatus() {
   const c = S.cloud;
-  const txt = loading ? "Actualizando…" : c?.updated ? `Nube ${timeAgo(c.updated)} · W ${c.wallapop ? "✓" : "✗"} · V ${c.vinted ? "✓" : "✗"}` : "Sin datos de la nube";
-  const stale = c?.updated && Date.now() - c.updated > 12 * 36e5;
+  const at = c?.okAt || c?.updated;
+  const txt = loading ? "Actualizando…" : at ? `Última búsqueda ${timeAgo(at)}` : "Sin datos de la nube";
+  const stale = at && Date.now() - at > 12 * 36e5;
   $("#status").innerHTML = `<span class="dot ${loading ? "busy" : !c || stale ? "off" : ""}"></span><span>${txt}</span>`;
 }
 
@@ -171,57 +174,85 @@ function sellerCalc() {
   const pa = profitAnalysis(S.sellerData, S.sellerCosts, sa.listings);
   return { sa, pa };
 }
-const visible = () => deals().filter((d) => !S.hidden.includes(d.key) && !(S.settings.hideB && d.tier === "B") && !(S.settings.onlyShip && !d.ship));
+const visible = () => deals().filter((d) => Date.now() - d.found < 7 * DAY && !S.hidden.includes(d.key) && !(S.settings.hideB && d.tier === "B") && !(S.settings.onlyShip && !d.ship));
+const famCache = new Map();
+function famOf(name) { if (!famCache.has(name)) famCache.set(name, familyOf(name, S.searches)); return famCache.get(name); }
+// botones de producto: Todo · Nintendo · PS5 · iPhone…
+function famButtons(vis) {
+  const n = {}; vis.forEach((d) => { const f = famOf(d.search); n[f] = (n[f] || 0) + 1; });
+  const active = new Set(S.searches.filter((s) => s.on !== false).map((s) => famOf(s.name)));
+  const list = [...FAMILIES.filter((f) => n[f.id] || active.has(f.id)).sort((a, b) => !!n[b.id] - !!n[a.id]), ...(n.otros ? [{ id: "otros", name: "Otros" }] : [])];
+  return `<button class="fam ${filter.fam ? "" : "on"}" data-fam="">Todo <em>${vis.length}</em></button>` + list.map((f) => `<button class="fam ${filter.fam === f.id ? "on" : ""} ${n[f.id] ? "" : "zero"}" data-fam="${f.id}">${f.name} <em>${n[f.id] || 0}</em></button>`).join("");
+}
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-fam]"); if (!b) return;
+  filter.fam = b.dataset.fam; filter.model = "";
+  const x = b.parentElement.scrollLeft; renderResumen(); renderDeals(true); $$(".chips.fams").forEach((c) => (c.scrollLeft = x));
+});
 function renderResumen() {
   const vis = visible();
   const day = vis.filter((d) => Date.now() - d.found < DAY);
-  countTo($("#kToday"), day.length);
-  $("#kTodayS").textContent = `${day.filter((d) => d.tier === "S").length} tier S · ${day.filter((d) => d.tier === "A").length} tier A`;
-  countTo($("#kMargin"), day.reduce((a, d) => a + margin(d), 0), (v) => eur(v));
+  TITLES.resumen[1] = day.length ? `${day.length} chollo${day.length > 1 ? "s" : ""} hoy · ${eur(day.reduce((a, d) => a + margin(d), 0))} de margen posible` : "Sin chollos nuevos en las últimas 24 h";
+  if (current === "resumen") $("#subtitle").textContent = TITLES.resumen[1];
+  $("#homeFams").innerHTML = famButtons(vis);
+
+  const fam = FAMILIES.find((f) => f.id === filter.fam);
+  const top = vis.filter((d) => !filter.fam || famOf(d.search) === filter.fam).sort((a, b) => b.score - a.score || b.found - a.found);
+  const h = top[0], hero = $("#hero");
+  if (h) {
+    hero.className = "hero"; hero.dataset.deal = h.key;
+    if (hero.dataset.k !== h.key + h.price) {
+      hero.dataset.k = h.key + h.price;
+      hero.innerHTML = `<div class="ph1"><i style="background-image:url('${esc(h.img)}')"></i><span class="tier ${h.tier}">${h.tier}</span></div><div class="in">
+        <div class="k">${esc(h.search)}${h.variant ? " · " + esc(h.variant) : ""} · ${h.platform} · ${timeAgo(h.found)}</div><h2>${esc(h.title)}</h2>
+        <div><div class="big">${h.price} €</div><div class="vs">Se vende por <b>${h.median} €</b></div></div>
+        <div class="gain"><small>Ganarías unos</small><b class="pos">+${margin(h)} €</b></div></div>`;
+    }
+  } else {
+    hero.className = "hero none"; delete hero.dataset.deal; hero.dataset.k = "";
+    hero.innerHTML = `<div class="radar"></div><h2>${!S.cloud || loading ? "Cargando…" : `Ahora no hay chollos${fam ? " de " + fam.name : ""}`}</h2><p class="muted">Solo enseño productos completos, sanos y con vendedor fiable.</p>`;
+  }
+  $("#bestT").textContent = fam ? `Más de ${fam.name}` : "Los siguientes mejores";
+  $("#topList").innerHTML = top.slice(1, 6).map((d, i) => `<div class="li" data-deal="${esc(d.key)}" style="animation-delay:${i * 45}ms">${d.img ? `<img src="${esc(d.img)}" alt="" loading="lazy">` : `<div class="ph0"></div>`}<div style="min-width:0"><div class="t">${esc(d.title)}</div><div class="m"><span class="tag ${d.tier}">${d.tier}</span> ${d.platform} · ${timeAgo(d.found)}</div></div><div class="r"><b>${d.price} €</b><span class="pos">+${margin(d)} €</span></div></div>`).join("") || `<div class="muted small" style="padding:4px 2px 8px">No hay más por ahora.</div>`;
+
+  // qué hacer ahora: solo cosas que tocan de verdad
   const { sa, pa } = sellerCalc();
   const stock = S.inventory.filter((i) => !i.soldPrice), sold = S.inventory.filter((i) => i.soldPrice);
-  if (sa && sa.listings.length) {
-    countTo($("#kStock"), sa.kpi.products);
-    $("#kStockV").textContent = `${eur(pa.kpi.invested)} invertidos · ${sa.kpi.relist} para resubir`;
-    countTo($("#kProfit"), pa.kpi.profit, (v) => eur(v));
-    $("#kProfitN").textContent = `${pa.kpi.sold} venta(s) en Wallapop y Vinted`;
+  const has = sa && sa.listings.length, todo = [];
+  const row = (ic, t, sub, attr) => todo.push(attr ? `<button ${attr}><i>${ic}</i><span><b>${t}</b><small>${sub}</small></span><span class="go">→</span></button>` : `<div><i>${ic}</i><span><b>${t}</b><small>${sub}</small></span><span></span></div>`);
+  if (has && sa.kpi.relist) row("🔁", `Resube ${sa.kpi.relist} anuncio${sa.kpi.relist > 1 ? "s" : ""}`, "Llevan días sin visitas", 'data-go="vendedor"');
+  if (!has) row("📥", "Importa tus datos del PC", "Para ver tu stock y beneficios", "data-import");
+  else if (S.sellerAt && Date.now() - S.sellerAt > 5 * DAY) row("↻", "Tus datos son antiguos", `Importados hace ${Math.round((Date.now() - S.sellerAt) / DAY)} días`, "data-import");
+  const arb = (S.cloud?.shop || []).filter((d) => d.arbitrage && Date.now() - d.found < 2 * DAY);
+  if (arb.length) row("🛒", `${arb.length} oferta${arb.length > 1 ? "s" : ""} de tienda con margen`, esc(arb[0].title), 'data-go="tiendas"');
+  const at = S.cloud?.okAt || S.cloud?.updated;
+  if (at && Date.now() - at > 12 * 36e5) row("☁️", "La nube está bloqueada", `Última búsqueda buena ${timeAgo(at)}. En el PC sí funciona`);
+  $("#todo").innerHTML = todo.slice(0, 4).join("") || `<div><i>✓</i><span><b>Todo al día</b><small>Nada que resubir</small></span><span></span></div>`;
+  if (has) {
+    countTo($("#kStock"), sa.kpi.products); $("#kStockV").textContent = `${eur(pa.kpi.invested)} invertidos`;
+    countTo($("#kProfit"), pa.kpi.profit, (v) => eur(v)); $("#kProfitN").textContent = `${pa.kpi.sold} ventas`;
   } else {
-    countTo($("#kStock"), stock.length);
-    $("#kStockV").textContent = stock.length ? `${eur(stock.reduce((a, i) => a + (+i.cost || 0), 0))} invertidos` : "importa tus datos del PC";
-    countTo($("#kProfit"), sold.reduce((a, i) => a + (i.soldPrice - i.cost), 0), (v) => eur(v));
-    $("#kProfitN").textContent = `${sold.length} venta(s) registradas`;
+    countTo($("#kStock"), stock.length); $("#kStockV").textContent = stock.length ? `${eur(stock.reduce((a, i) => a + (+i.cost || 0), 0))} invertidos` : "";
+    countTo($("#kProfit"), sold.reduce((a, i) => a + (i.soldPrice - i.cost), 0), (v) => eur(v)); $("#kProfitN").textContent = `${sold.length} ventas`;
   }
-  const top = [...vis].sort((a, b) => b.score - a.score || b.found - a.found).slice(0, 6);
-  $("#topList").innerHTML = top.length ? top.map((d, i) => `<div class="li" data-deal="${esc(d.key)}" style="animation-delay:${i * 45}ms">${d.img ? `<img src="${esc(d.img)}" alt="" loading="lazy">` : `<div class="ph0"></div>`}<div style="min-width:0"><div class="t"><span class="tag ${d.tier}">${d.tier}</span> ${esc(d.title)}</div><div class="m">${d.platform} · ${esc(d.search)} · ${timeAgo(d.found)}</div></div><div class="r"><b>${d.price} €</b><span class="pos">-${d.discount}% · +${margin(d)} €</span></div></div>`).join("") : `<div class="empty"><div class="radar"></div><p>${S.cloud ? "Sin chollos ahora mismo." : "Cargando chollos de la nube…"}</p></div>`;
-  const days = Math.ceil((BF - new Date()) / DAY);
-  $("#bfDays").textContent = days > 0 ? days : "¡Ya!";
-  const todos = [];
-  if (sa && sa.listings.length) {
-    todos.push(`📦 Te quedan ${sa.kpi.products} producto(s) por vender (${eur(sa.kpi.value)})`);
-    if (sa.kpi.relist) todos.push(`🔁 ${sa.kpi.relist} anuncio(s) para resubir → <a href="#vendedor" data-go="vendedor">Modo vendedor</a>`);
-  } else if (stock.length) todos.push(`📦 Te quedan ${stock.length} producto(s) por vender`);
-  if (days > 7) todos.push("🎮 Prepara compras para Navidad (consolas y juegos)");
-  if (days <= 7 && days > 0) todos.push("⚠️ Última semana: si no se mueven, baja un poco el precio");
-  if (days <= 0 && days > -5) todos.push("🛍️ Black Friday: el mercado nuevo está barato, espera para comprar segunda mano");
-  if (!S.sellerData) todos.push(`📥 <a href="#" data-import>Importa tus datos del PC</a> para ver stock y beneficios`);
-  $("#bfTodo").innerHTML = todos.map((t, i) => `<div style="animation:fade .35s ${i * 60}ms both">${t}</div>`).join("");
-  const main = ["Nintendo Switch", "Switch OLED", "PS5", "iPhone 13"].map((n) => [n, S.market[n] || []]);
-  $("#miniMarket").innerHTML = main.map(([n, pts]) => {
-    const vals = pts.map((p) => p.w); const last = [...vals].reverse().find((x) => x);
-    const first = vals.find((x) => x); const ch = last && first ? Math.round((last / first - 1) * 100) : 0;
-    return `<div class="mc"><small>${esc(n)}</small><b>${eur(last)} <span class="${ch > 0 ? "pos" : ch < 0 ? "neg" : "muted"}" style="font-size:11.5px">${ch > 0 ? "▲" : ch < 0 ? "▼" : ""}${ch ? Math.abs(ch) + "%" : ""}</span></b>${spark(vals.slice(-40))}</div>`;
-  }).join("");
+
+  const names = filter.fam ? S.searches.filter((s) => s.on !== false && famOf(s.name) === filter.fam).map((s) => s.name) : ["Nintendo Switch", "Switch OLED", "Nintendo Switch 2", "PS5", "iPhone 13"];
+  $("#miniMarket").innerHTML = names.slice(0, 7).map((n) => {
+    const pts = (S.market[n] || []).slice(-60), vals = pts.map((p) => p.w), last = [...vals].reverse().find((x) => x);
+    const wk = pts.filter((p) => p.w && Date.now() - p.t > 6 * DAY).slice(-1)[0], ch = last && wk ? Math.round((last / wk.w - 1) * 100) : 0;
+    return `<div class="mrow"><span>${esc(n)}</span>${spark(vals.slice(-40), { h: 26 })}<b>${eur(last)}</b><em class="${ch > 0 ? "pos" : ch < 0 ? "neg" : "muted"}">${ch ? (ch > 0 ? "+" : "") + ch + "%" : "="}</em></div>`;
+  }).join("") || `<div class="muted small">Sin datos todavía.</div>`;
   $("#installTip").classList.toggle("hidden", navigator.standalone || matchMedia("(display-mode: standalone)").matches);
 }
 
 // ---------- chollos (todos a la vez, con scroll infinito) ----------
-const filter = { tier: "", plat: "", text: "", sort: "score", prod: "", saved: false };
+
 const PAGE = 24; let shown = PAGE, listCache = [];
 function filtered() {
   const q = filter.text.toLowerCase().trim();
   const sorters = { score: (a, b) => b.score - a.score || b.found - a.found, new: (a, b) => b.found - a.found, disc: (a, b) => b.discount - a.discount, margin: (a, b) => margin(b) - margin(a), cheap: (a, b) => a.price - b.price };
   const base = filter.saved ? deals().filter((d) => S.saved.includes(d.key)) : visible();
-  return base.filter((d) => (!filter.tier || d.tier === filter.tier) && (!filter.plat || d.platform === filter.plat) && (!filter.prod || d.search === filter.prod) && (!q || (d.title + " " + d.search + " " + (d.city || "")).toLowerCase().includes(q))).sort(sorters[filter.sort]);
+  return base.filter((d) => (!filter.tier || d.tier === filter.tier) && (!filter.plat || d.platform === filter.plat) && (!filter.fam || famOf(d.search) === filter.fam) && (!filter.model || d.search === filter.model) && q.split(/\s+/).filter(Boolean).every((w) => `${d.title} ${d.search} ${d.variant || ""} ${d.city || ""}`.toLowerCase().includes(w))).sort(sorters[filter.sort]);
 }
 function cardHtml(d, i) {
   return `<article class="card" data-deal="${esc(d.key)}" style="animation-delay:${(i % PAGE) * 28}ms"><div class="img" style="background-image:url('${esc(d.img)}')"><span class="tier ${d.tier}">${d.tier}</span><span class="plat">${d.platform}</span>${Date.now() - d.found < 2 * 36e5 ? '<span class="new">NUEVO</span>' : ""}<span class="dsc">-${d.discount}%</span></div>
@@ -232,15 +263,15 @@ function animateBars() { requestAnimationFrame(() => $$("#grid .bar i").forEach(
 function renderDeals(reset) {
   listCache = filtered();
   if (reset) shown = PAGE;
-  $("#count").textContent = `${listCache.length} chollo${listCache.length === 1 ? "" : "s"}${filter.tier ? " · tier " + filter.tier : ""}${filter.prod ? " · " + filter.prod : ""}`;
+  $("#count").textContent = `${listCache.length} chollo${listCache.length === 1 ? "" : "s"}${filter.tier ? " · tier " + filter.tier : ""}${filter.model ? " · " + filter.model : ""}`;
   $("#empty").classList.toggle("hidden", listCache.length > 0);
   $("#grid").innerHTML = listCache.slice(0, shown).map(cardHtml).join("");
   $("#sentinel").textContent = shown < listCache.length ? "Cargando más…" : listCache.length ? "· Has llegado al final ·" : "";
   animateBars();
-  // chips de productos con contador
-  const counts = {}; visible().forEach((d) => (counts[d.search] = (counts[d.search] || 0) + 1));
-  const prods = Object.entries(counts).sort((a, b) => b[1] - a[1]);
-  $("#prodChips").innerHTML = `<button class="chip ${!filter.prod ? "on" : ""}" data-prod="">Todos los productos</button>` + prods.map(([n, c]) => `<button class="chip ${filter.prod === n ? "on" : ""}" data-prod="${esc(n)}">${esc(n)} · ${c}</button>`).join("");
+  const vis = visible();
+  $("#famBar").innerHTML = famButtons(vis);
+  const models = {}; if (filter.fam) vis.filter((d) => famOf(d.search) === filter.fam).forEach((d) => (models[d.search] = (models[d.search] || 0) + 1));
+  $("#modelBar").innerHTML = Object.keys(models).length > 1 ? [["", "Todos los modelos"], ...Object.entries(models).map(([n, c]) => [n, `${n} · ${c}`])].map(([k, t]) => `<button class="chip ${filter.model === k ? "on" : ""}" data-model="${esc(k)}">${esc(t)}</button>`).join("") : "";
 }
 function loadMore() {
   if (shown >= listCache.length) return;
@@ -259,7 +290,7 @@ $("#tierChips").onclick = (e) => {
   if (b.dataset.saved) { filter.saved = !filter.saved; b.classList.toggle("on", filter.saved); }
   renderDeals(true);
 };
-$("#prodChips").onclick = (e) => { const b = e.target.closest(".chip"); if (!b) return; filter.prod = b.dataset.prod; renderDeals(true); };
+$("#modelBar").onclick = (e) => { const b = e.target.closest(".chip"); if (!b) return; filter.model = b.dataset.model; renderDeals(true); };
 document.addEventListener("click", (e) => { const c = e.target.closest("[data-deal]"); if (c) openDeal(c.dataset.deal); });
 
 // ---------- ficha de compra rápida ----------
@@ -544,7 +575,7 @@ async function send(text) {
   const r = chatHandle(text); await botSay(r.reply);
   if (r.go) setTimeout(() => openTab(r.go), 450);
   if (r.filter) {
-    Object.assign(filter, { tier: r.filter.tier || "", text: r.filter.text || "", sort: r.filter.sort || filter.sort, prod: "", plat: "", saved: false });
+    Object.assign(filter, { tier: r.filter.tier || "", text: r.filter.text || "", sort: r.filter.sort || filter.sort, fam: "", model: "", plat: "", saved: false });
     $("#q").value = filter.text; $$("#tierChips [data-tier]").forEach((x) => x.classList.toggle("on", x.dataset.tier === filter.tier));
     setTimeout(() => openTab("chollos"), 450);
   }

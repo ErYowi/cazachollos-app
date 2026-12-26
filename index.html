@@ -25,31 +25,29 @@
     <div class="brand"><img src="icon-192.png" alt=""><div><b>Cazachollos</b><small id="status"><span class="dot"></span><span>Cargando…</span></small></div></div>
     <button class="iconbtn" id="refreshBtn" aria-label="Actualizar"><span>↻</span></button>
   </div>
-  <div class="ptitle"><h1 id="title">Resumen</h1><p id="subtitle"></p></div>
+  <div class="ptitle"><h1 id="title">Inicio</h1><p id="subtitle"></p></div>
 </header>
 
 <main>
-  <!-- RESUMEN -->
+  <!-- INICIO -->
   <section id="resumen" class="tab on">
-    <div class="kpis">
-      <div class="kpi"><small>Chollos 24 h</small><b id="kToday">0</b><span id="kTodayS" class="muted"></span></div>
-      <div class="kpi"><small>Margen potencial hoy</small><b id="kMargin" class="pos">0 €</b><span class="muted">si compras y revendes a mercado</span></div>
-      <div class="kpi"><small>Stock sin vender</small><b id="kStock">0</b><span id="kStockV" class="muted"></span></div>
-      <div class="kpi"><small>Beneficio realizado</small><b id="kProfit" class="pos">0 €</b><span id="kProfitN" class="muted"></span></div>
-    </div>
+    <div class="chips fams" id="homeFams"></div>
+    <div id="hero" class="hero"></div>
     <div class="panel">
-      <div class="ph"><h3>Mejores chollos ahora</h3><button class="link" data-go="chollos">Ver todos →</button></div>
+      <div class="ph"><h3 id="bestT">Los siguientes mejores</h3><button class="link" data-go="chollos">Ver todos →</button></div>
       <div id="topList" class="list"></div>
     </div>
     <div class="panel">
-      <div class="ph"><h3>Black Friday</h3><span class="tag">27 nov</span></div>
-      <div class="bfnum"><b id="bfDays">–</b><span class="muted">días</span></div>
-      <p class="muted small" style="margin:0">El mercado nuevo baja precios y arrastra al de segunda mano. Vende tu stock antes y prepara compras para Navidad.</p>
-      <div id="bfTodo" class="todo"></div>
+      <div class="ph"><h3>Qué hacer ahora</h3></div>
+      <div id="todo" class="todo"></div>
+      <div class="duo">
+        <button class="mini-kpi" data-go="vendedor"><small>Sin vender</small><b id="kStock">0</b><span id="kStockV" class="muted"></span></button>
+        <button class="mini-kpi" data-go="beneficios"><small>Beneficio realizado</small><b id="kProfit" class="pos">0 €</b><span id="kProfitN" class="muted"></span></button>
+      </div>
     </div>
     <div class="panel">
-      <div class="ph"><h3>Precio de mercado (Wallapop)</h3><button class="link" data-go="mercado">Detalle →</button></div>
-      <div id="miniMarket" class="mini"></div>
+      <div class="ph"><h3>A cuánto se vende</h3><button class="link" data-go="mercado">Detalle →</button></div>
+      <div id="miniMarket" class="mrows"></div>
     </div>
     <div class="panel install hidden" id="installTip"><i>📲</i><div class="small"><b>Instálala como app:</b> en Safari pulsa <b>Compartir</b> → <b>Añadir a pantalla de inicio</b>.</div></div>
   </section>
@@ -58,14 +56,17 @@
   <section id="chollos" class="tab">
     <div class="filters">
       <div class="searchrow">
-        <input id="q" class="input" placeholder="Buscar: switch, ps5, iphone 14…" autocomplete="off">
+        <input id="q" class="input" placeholder="Buscar: oled, azul, murcia…" autocomplete="off">
         <select id="sort" class="input" style="width:auto;flex:none"><option value="score">Mejores</option><option value="new">Recientes</option><option value="disc">Descuento</option><option value="margin">Margen</option><option value="cheap">Más baratos</option></select>
       </div>
+      <div class="chips fams" id="famBar"></div>
+    </div>
+    <div class="subfilters">
+      <div class="chips models" id="modelBar"></div>
       <div class="chips" id="tierChips">
         <button class="chip on" data-tier="">Todos</button><button class="chip tS" data-tier="S">🟢 S</button><button class="chip tA" data-tier="A">🟠 A</button><button class="chip tB" data-tier="B">🔵 B</button>
         <button class="chip" data-plat="Wallapop">Wallapop</button><button class="chip" data-plat="Vinted">Vinted</button><button class="chip" data-saved="1">⭐ Guardados</button>
       </div>
-      <div class="chips" id="prodChips"></div>
     </div>
     <div class="count" id="count"></div>
     <div id="grid" class="grid"></div>
@@ -229,7 +230,7 @@
     <div class="panel prose">
       <h2>Cómo funciona la app</h2>
       <ol>
-        <li><b>Chollos:</b> salen del bot de la nube (GitHub), que busca en Wallapop y Vinted día y noche y te avisa por Telegram. La app se actualiza sola.</li>
+        <li><b>Chollos:</b> salen del bot de la nube (GitHub). Solo productos completos y sanos: fuera juegos sueltos, accesorios y averiados. Wallapop y Vinted bloquean la nube a ratos; arriba ves de cuándo es la última búsqueda buena.</li>
         <li><b>Ficha de compra rápida:</b> toca cualquier chollo y verás cuánto ofrecer, el margen, mensajes listos para copiar y avisos de estafa.</li>
         <li><b>Modo vendedor y Beneficios:</b> en el PC pulsa <i>📲 Enviar al móvil</i> en la extensión; te llega un código por Telegram, lo copias y pulsas <i>Importar</i>.</li>
         <li><b>Estilos:</b> en Ajustes eliges entre 5 estilos.</li>
