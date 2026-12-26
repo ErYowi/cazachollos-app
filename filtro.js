@@ -115,7 +115,7 @@ const GONE = /\b(vendid[oa]s?|reservad[oa]s?|venduto|venduta|reserve|gereserveer
 const MANY = /\b(?:[2-9]|dos|tres|varias|varios) (?:x )?(?:consolas?|consoles?|nintendos?|switch|iphones?|ps ?5|play ?stations?|airpods|apple watch|relojes|moviles|telefonos)\b|\blote de (?:consolas|iphones?|moviles)\b|\bunidades\b|\b(?:consola|switch|ps ?5) x ?[2-9]\b/;
 const OTHER = {
   switch: /\b(ps ?[1-6]|play ?station|psp|vita|wii ?u?|3 ?ds|2 ?ds|dsi|nintendo ds|game ?boy|game ?cube|xbox|steam deck|retroid|anbernic|kinhank|rog ally|legion go|iphone|sega|nes|snes|n64|nintendo 64)\b/,
-  ps5: /\b(ps ?[1-4]|play ?station ?[1-4]|psp|vita|portal|vr ?2?|psvr ?2?|wii ?u?|xbox|switch|nintendo|steam deck|iphone|volante|logitech|thrustmaster|monitor de)\b/,
+  ps5: /\b(ps ?[1-4]|play ?station ?[1-4]|psp|vita|portal|portatil|portable|remote player|vr ?2?|psvr ?2?|wii ?u?|xbox|switch|nintendo|steam deck|iphone|volante|logitech|thrustmaster|monitor de)\b/,
   iphone: /\b(xiaomi|redmi|samsung|galaxy|huawei|oppo|realme|pixel|motorola|ipad|macbook|ps ?[45]|switch)\b/,
   airpods: /\b(samsung|galaxy|xiaomi|redmi|sony|jbl|beats|bose|huawei|freebuds|iphone|ipad)\b/,
   watch: /\b(samsung|galaxy|xiaomi|amazfit|garmin|huawei|fitbit|braun|iphone|ipad|smartwatch tipo)\b/,
