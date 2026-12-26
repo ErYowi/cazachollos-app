@@ -119,7 +119,7 @@ async function refreshCloud(manual) {
     const d = await getJson("deals.json");
     const prev = S.cloud?.updated || 0;
     const known = new Set(deals().map((x) => x.key));
-    S.cloud = { updated: d.updated, okAt: d.okAt || d.updated, wallapop: d.wallapop, vinted: d.vinted, deals: refilter(d.deals, DEFAULT_SEARCHES), shop: refilterShops(d.shop || S.cloud?.shop, DEFAULT_SEARCHES) };
+    S.cloud = { updated: d.updated, okAt: d.okAt || Math.max(0, ...(d.deals || []).map((x) => x.found)) || d.updated, wallapop: d.wallapop, vinted: d.vinted, deals: refilter(d.deals, DEFAULT_SEARCHES), shop: refilterShops(d.shop || S.cloud?.shop, DEFAULT_SEARCHES) };
     save("cloud");
     // historial de mercado: el de la nube si existe; si no, lo voy guardando aquí con las medianas de los chollos
     try {

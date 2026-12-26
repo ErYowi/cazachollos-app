@@ -387,7 +387,7 @@ export function refilter(deals, searches) {
     if (!s || !targetsOf(s)) return true;
     const c = classify({ title: d.title, price: d.price });
     return c.ok && isMine(s, c, d.title) && d.discount < 67;
-  }));
+  }).map((d) => (d.f >= 3 ? d : { ...d, f: 3, score: (d.score || 0) - (/^AirPods/.test(d.search) ? 20 : 0) })));
 }
 export function refilterShops(list, searches) {
   const week = Date.now() - 7 * 864e5;
