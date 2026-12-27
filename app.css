@@ -342,3 +342,12 @@ select.input{appearance:none;-webkit-appearance:none;background-image:linear-gra
 @media(min-width:760px){.hero{display:grid;grid-template-columns:1fr 1fr}.hero.none{display:block}.hero .ph1{aspect-ratio:auto;min-height:250px}.hero .in{align-content:center}}
 .subfilters{margin:-6px -16px 12px;padding:0 16px}.subfilters .chips{margin:0 -16px;padding-left:16px;padding-right:16px}
 .li .m{max-width:none;padding:0;border-radius:0;line-height:1.5;animation:none}
+/* búsquedas con interruptores */
+.scount{margin:0 0 12px;font-weight:600;font-size:14px}
+.sfam{background:var(--panelBg);border:1px solid var(--line);border-radius:16px;margin-bottom:10px;padding:2px 14px}
+.sfam.on{border-color:var(--line2)}
+.shead,.sitem{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:54px;cursor:pointer}
+.shead b{font-size:16px;display:block}.sfam small{color:var(--muted);font-size:12.5px;display:block}
+.sitem{border-top:1px solid var(--line);font-size:14.5px;padding-left:10px}
+.switch:focus-visible{outline:2px solid var(--a2);outline-offset:2px}
+.fams:empty{display:none}

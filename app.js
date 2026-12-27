@@ -21,6 +21,7 @@ const S = {
   cloud: store.get("cloud", null), // {updated, wallapop, vinted, deals, shop}
   market: store.get("market", {}), // {nombre: [{t,w,v,wl,wn}]}
   searches: store.get("searches", DEFAULT_SEARCHES),
+  prefs: store.get("prefs", { switch: true, oled: true, lite: true, switch2: true }), // qué quieres buscar en este móvil (de serie, solo Nintendo Switch)
   hidden: store.get("hidden", []), saved: store.get("saved", []),
   watchlist: store.get("watchlist", []), inventory: store.get("inventory", []),
   sellerData: store.get("sellerData", null), sellerCosts: store.get("sellerCosts", DEFAULT_COSTS), sellerAt: store.get("sellerAt", 0),
@@ -29,6 +30,10 @@ const S = {
 const save = (k) => store.set(k, S[k]);
 function addLog(m) { S.log.unshift(new Date().toLocaleString("es-ES", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) + "  " + m); S.log = S.log.slice(0, 300); save("log"); if ($("#log")) renderLog(); }
 const deals = () => (S.cloud?.deals || []);
+// aplica tus interruptores de Búsquedas; `cloud` = el bot de la nube la busca
+function applyPrefs() { S.searches = S.searches.map((x) => ({ ...x, cloud: x.cloud ?? x.on !== false, on: S.prefs[x.id] === true })); }
+applyPrefs();
+const wanted = (name) => S.searches.some((x) => x.on && x.name === name);
 // por si el móvil guarda chollos de antes del filtro nuevo
 if (S.cloud) { S.cloud.deals = refilter(S.cloud.deals, DEFAULT_SEARCHES); S.cloud.shop = refilterShops(S.cloud.shop, DEFAULT_SEARCHES); }
 
@@ -72,7 +77,7 @@ function timeAgo(t) { const m = Math.round((Date.now() - t) / 60000); return m <
 const margin = marginOf;
 
 // ---------- navegación ----------
-const TITLES = { resumen: ["Inicio", ""], chollos: ["Chollos", "Wallapop y Vinted, desde la nube"], tiendas: ["Tiendas", "Chollómetro con margen de reventa"], mercado: ["Mercado", "Cómo se mueven los precios"], vigilados: ["Vigilados", "Anuncios que sigues de cerca"], vendedor: ["Modo vendedor", "Tus anuncios de Wallapop y Vinted"], beneficios: ["Beneficios", "Ventas, gastos y beneficio por mes"], inventario: ["Mi stock", "Apuntes a mano"], calc: ["Calculadora", "¿Compensa la compra?"], chat: ["Asistente", "Órdenes en español"], busquedas: ["Búsquedas", "Qué vigila el bot"], ajustes: ["Ajustes", "Estilo y datos"], registro: ["Registro", "Lo que ha hecho la app"], ayuda: ["Cómo funciona", "Guía rápida"] };
+const TITLES = { resumen: ["Inicio", ""], chollos: ["Chollos", "Wallapop y Vinted, desde la nube"], tiendas: ["Tiendas", "Chollómetro con margen de reventa"], mercado: ["Mercado", "Cómo se mueven los precios"], vigilados: ["Vigilados", "Anuncios que sigues de cerca"], vendedor: ["Modo vendedor", "Tus anuncios de Wallapop y Vinted"], beneficios: ["Beneficios", "Ventas, gastos y beneficio por mes"], inventario: ["Mi stock", "Apuntes a mano"], calc: ["Calculadora", "¿Compensa la compra?"], chat: ["Asistente", "Órdenes en español"], busquedas: ["Búsquedas", "Elige qué quieres ver"], ajustes: ["Ajustes", "Estilo y datos"], registro: ["Registro", "Lo que ha hecho la app"], ayuda: ["Cómo funciona", "Guía rápida"] };
 const MORE = [["tiendas", "🛒", "Tiendas", "nShops"], ["vigilados", "👁", "Vigilados", "nWatch"], ["beneficios", "💶", "Beneficios"], ["inventario", "📦", "Mi stock"], ["calc", "🧮", "Calculadora"], ["chat", "💬", "Asistente"], ["busquedas", "🎯", "Búsquedas"], ["ajustes", "⚙️", "Ajustes"], ["registro", "☰", "Registro"], ["ayuda", "❔", "Ayuda"]];
 const badges = {};
 let current = "resumen";
@@ -134,8 +139,8 @@ async function refreshCloud(manual) {
         save("market");
       }
     }
-    try { const cfg = await getJson("config.json"); if (cfg?.busquedas?.length) { const by = new Map(cfg.busquedas.map((x) => [x.id, x])); S.searches = [...DEFAULT_SEARCHES.map((x) => { const m = by.get(x.id); return m ? { ...x, on: m.on !== false, min: m.min ?? x.min, max: m.max ?? x.max } : x; }), ...cfg.busquedas.filter((x) => !DEFAULT_SEARCHES.some((d) => d.id === x.id))]; save("searches"); } } catch {}
-    const fresh = deals().filter((x) => !known.has(x.key));
+    try { const cfg = await getJson("config.json"); if (cfg?.busquedas?.length) { const by = new Map(cfg.busquedas.map((x) => [x.id, x])); S.searches = [...DEFAULT_SEARCHES.map((x) => { const m = by.get(x.id); return m ? { ...x, on: m.on !== false, min: m.min ?? x.min, max: m.max ?? x.max } : x; }), ...cfg.busquedas.filter((x) => !DEFAULT_SEARCHES.some((d) => d.id === x.id))].map((x) => ({ ...x, cloud: x.on !== false })); applyPrefs(); save("searches"); } } catch {}
+    const fresh = deals().filter((x) => !known.has(x.key) && wanted(x.search));
     if (manual) toast(fresh.length && prev ? `🔥 ${fresh.length} chollo(s) nuevo(s)` : `Actualizado · nube ${timeAgo(d.updated)}`);
     else if (fresh.length && prev && fresh.some((x) => x.tier === "S")) toast(`🔥 Nuevo chollo S: ${fresh.find((x) => x.tier === "S").title.slice(0, 40)}`);
     if (d.updated !== prev) addLog(`Nube: ${deals().length} chollos (${fresh.length} nuevos) · Wallapop ${d.wallapop ? "✅" : "❌"} Vinted ${d.vinted ? "✅" : "❌"}`);
@@ -174,13 +179,15 @@ function sellerCalc() {
   const pa = profitAnalysis(S.sellerData, S.sellerCosts, sa.listings);
   return { sa, pa };
 }
-const visible = () => deals().filter((d) => Date.now() - d.found < 7 * DAY && !S.hidden.includes(d.key) && !(S.settings.hideB && d.tier === "B") && !(S.settings.onlyShip && !d.ship));
+const visible = () => deals().filter((d) => wanted(d.search) && Date.now() - d.found < 7 * DAY && !S.hidden.includes(d.key) && !(S.settings.hideB && d.tier === "B") && !(S.settings.onlyShip && !d.ship));
 const famCache = new Map();
 function famOf(name) { if (!famCache.has(name)) famCache.set(name, familyOf(name, S.searches)); return famCache.get(name); }
-// botones de producto: Todo · Nintendo · PS5 · iPhone…
+const activeFams = () => [...new Set(S.searches.filter((s) => s.on).map((s) => famOf(s.name)))];
+// botones de producto: Todo · Nintendo · PS5 · iPhone… (si solo buscas una familia, sobran)
 function famButtons(vis) {
+  if (activeFams().length < 2) return "";
   const n = {}; vis.forEach((d) => { const f = famOf(d.search); n[f] = (n[f] || 0) + 1; });
-  const active = new Set(S.searches.filter((s) => s.on !== false).map((s) => famOf(s.name)));
+  const active = new Set(activeFams());
   const list = [...FAMILIES.filter((f) => n[f.id] || active.has(f.id)).sort((a, b) => !!n[b.id] - !!n[a.id]), ...(n.otros ? [{ id: "otros", name: "Otros" }] : [])];
   return `<button class="fam ${filter.fam ? "" : "on"}" data-fam="">Todo <em>${vis.length}</em></button>` + list.map((f) => `<button class="fam ${filter.fam === f.id ? "on" : ""} ${n[f.id] ? "" : "zero"}" data-fam="${f.id}">${f.name} <em>${n[f.id] || 0}</em></button>`).join("");
 }
@@ -223,7 +230,7 @@ function renderResumen() {
   if (has && sa.kpi.relist) row("🔁", `Resube ${sa.kpi.relist} anuncio${sa.kpi.relist > 1 ? "s" : ""}`, "Llevan días sin visitas", 'data-go="vendedor"');
   if (!has) row("📥", "Importa tus datos del PC", "Para ver tu stock y beneficios", "data-import");
   else if (S.sellerAt && Date.now() - S.sellerAt > 5 * DAY) row("↻", "Tus datos son antiguos", `Importados hace ${Math.round((Date.now() - S.sellerAt) / DAY)} días`, "data-import");
-  const arb = (S.cloud?.shop || []).filter((d) => d.arbitrage && Date.now() - d.found < 2 * DAY);
+  const arb = (S.cloud?.shop || []).filter((d) => wanted(d.search) && d.arbitrage && Date.now() - d.found < 2 * DAY);
   if (arb.length) row("🛒", `${arb.length} oferta${arb.length > 1 ? "s" : ""} de tienda con margen`, esc(arb[0].title), 'data-go="tiendas"');
   const at = S.cloud?.okAt || S.cloud?.updated;
   if (at && Date.now() - at > 12 * 36e5) row("☁️", "La nube está bloqueada", `Última búsqueda buena ${timeAgo(at)}. En el PC sí funciona`);
@@ -236,7 +243,7 @@ function renderResumen() {
     countTo($("#kProfit"), sold.reduce((a, i) => a + (i.soldPrice - i.cost), 0), (v) => eur(v)); $("#kProfitN").textContent = `${sold.length} ventas`;
   }
 
-  const names = filter.fam ? S.searches.filter((s) => s.on !== false && famOf(s.name) === filter.fam).map((s) => s.name) : ["Nintendo Switch", "Switch OLED", "Nintendo Switch 2", "PS5", "iPhone 13"];
+  const names = filter.fam ? S.searches.filter((s) => s.on !== false && famOf(s.name) === filter.fam).map((s) => s.name) : S.searches.filter((s) => s.on).map((s) => s.name);
   $("#miniMarket").innerHTML = names.slice(0, 7).map((n) => {
     const pts = (S.market[n] || []).slice(-60), vals = pts.map((p) => p.w), last = [...vals].reverse().find((x) => x);
     const wk = pts.filter((p) => p.w && Date.now() - p.t > 6 * DAY).slice(-1)[0], ch = last && wk ? Math.round((last / wk.w - 1) * 100) : 0;
@@ -270,7 +277,8 @@ function renderDeals(reset) {
   animateBars();
   const vis = visible();
   $("#famBar").innerHTML = famButtons(vis);
-  const models = {}; if (filter.fam) vis.filter((d) => famOf(d.search) === filter.fam).forEach((d) => (models[d.search] = (models[d.search] || 0) + 1));
+  const one = activeFams(), mf = filter.fam || (one.length === 1 ? one[0] : "");
+  const models = {}; if (mf) vis.filter((d) => famOf(d.search) === mf).forEach((d) => (models[d.search] = (models[d.search] || 0) + 1));
   $("#modelBar").innerHTML = Object.keys(models).length > 1 ? [["", "Todos los modelos"], ...Object.entries(models).map(([n, c]) => [n, `${n} · ${c}`])].map(([k, t]) => `<button class="chip ${filter.model === k ? "on" : ""}" data-model="${esc(k)}">${esc(t)}</button>`).join("") : "";
 }
 function loadMore() {
@@ -350,7 +358,7 @@ function openDeal(key) {
 
 // ---------- tiendas ----------
 function renderShops() {
-  const list = S.cloud?.shop || [];
+  const list = (S.cloud?.shop || []).filter((d) => wanted(d.search));
   badges.nShops = list.filter((d) => d.arbitrage && Date.now() - d.found < DAY).length || "";
   $("#shopEmpty").classList.toggle("hidden", list.length > 0);
   $("#shopList").innerHTML = list.slice(0, 80).map((d, i) => `<a class="li" href="${esc(d.link)}" target="_blank" rel="noopener" style="animation-delay:${Math.min(i, 16) * 25}ms">${d.img ? `<img src="${esc(d.img)}" alt="" loading="lazy">` : `<div class="ph0"></div>`}<div style="min-width:0"><div class="t">${d.arbitrage ? '<span class="tag S">MARGEN</span> ' : ""}${esc(d.title)}</div><div class="m">${esc(d.merchant || "Tienda")} · ${esc(d.search)} · ${timeAgo(d.found)}</div></div><div class="r"><b>${d.price} €</b><span class="${d.margin > 0 ? "pos" : "muted"}">${d.margin != null ? (d.margin > 0 ? "+" : "") + d.margin + " €" : "–"}</span></div></a>`).join("");
@@ -358,7 +366,7 @@ function renderShops() {
 
 // ---------- mercado ----------
 function renderMarket() {
-  const names = [...new Set([...S.searches.filter((s) => s.on !== false).map((s) => s.name), ...Object.keys(S.market)])];
+  const names = S.searches.filter((s) => s.on).map((s) => s.name);
   $("#marketGrid").innerHTML = names.map((n, i) => {
     const pts = (S.market[n] || []).slice(-60);
     const last = [...pts].reverse().find((p) => p.w) || {};
@@ -585,9 +593,24 @@ $$(".quick button").forEach((b) => (b.onclick = () => send(b.textContent)));
 
 // ---------- búsquedas ----------
 function renderSearches() {
-  $("#slist").innerHTML = S.searches.map((s, i) => `<div class="srow" style="animation-delay:${i * 20}ms"><div><b>${esc(s.name)} ${s.strict ? "🛡️" : ""}</b><small>${s.min}–${s.max} € · ${esc(s.kw || "")}</small></div><span class="st ${s.on !== false ? "activo" : "vendido"}">${s.on !== false ? "activa" : "apagada"}</span></div>`).join("");
-  $("#editCfg").href = `https://github.com/${S.settings.ghUser || "ErYowi"}/cazachollos/edit/main/config.json`;
+  const list = S.searches.filter((s) => s.cloud);
+  const fams = [...FAMILIES, { id: "otros", name: "Otros" }].map((f) => ({ ...f, items: list.filter((s) => famOf(s.name) === f.id) })).filter((f) => f.items.length);
+  const n = list.filter((s) => s.on).length;
+  $("#sCount").textContent = n ? `${n} de ${list.length} activas` : "No tienes ninguna activa: enciende al menos una para ver chollos.";
+  $("#slist").innerHTML = fams.map((f) => {
+    const on = f.items.filter((s) => s.on).length;
+    return `<div class="sfam ${on ? "on" : ""}"><label class="shead"><span><b>${f.name}</b><small>${on ? (on === f.items.length ? "Todo activo" : `${on} de ${f.items.length}`) : "Apagado"}</small></span><input type="checkbox" class="switch" data-sfam="${f.id}" ${on ? "checked" : ""}></label>` +
+      (f.items.length > 1 ? f.items.map((s) => `<label class="sitem"><span>${esc(s.name)}<small>${s.min}–${s.max} €</small></span><input type="checkbox" class="switch" data-sid="${esc(s.id)}" ${s.on ? "checked" : ""}></label>`).join("") : "") + `</div>`;
+  }).join("");
 }
+$("#slist").onchange = (e) => {
+  const { sid, sfam } = e.target.dataset, on = e.target.checked;
+  if (sid) S.prefs[sid] = on;
+  else if (sfam) S.searches.filter((s) => s.cloud && famOf(s.name) === sfam).forEach((s) => (S.prefs[s.id] = on));
+  else return;
+  save("prefs"); applyPrefs(); save("searches"); filter.fam = ""; filter.model = "";
+  renderAll();
+};
 
 // ---------- ajustes y estilos ----------
 const THEMES = [
